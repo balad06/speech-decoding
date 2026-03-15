@@ -286,7 +286,7 @@ def normalize_l2(features,axis=1):
     return normalized_features
 
 #TODO: put data_dir in config
-data_dir = Path("./HarvardSentences_Overt/")
+data_dir = Path("/Fridge/users/bala/sentence_decoding/data/HarvardSentences_Overt/")
 #dates = ["2024_09_05", "2024_09_03", "2024_09_06", "2024_09_10", "2024_09_12", "2024_09_26", "2024_09_27", "2024_10_01", "2024_10_03"] 
 
 print(data_dir)
@@ -409,6 +409,6 @@ for mat_file in sorted(data_dir.rglob("*.mat")):
     output_path = data_dir / "preprocessed" / f"{date}_{block}.csv"
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    np.savetxt(output_path, preprocessed_data, delimiter=",", comments="")
+    # np.savetxt(output_path, preprocessed_data, delimiter=",", comments="")
 
     print("Preprocessed data shape:", preprocessed_data.shape)
