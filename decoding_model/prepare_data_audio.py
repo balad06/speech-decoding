@@ -1,0 +1,167 @@
+'''
+reads in .csv-files as produced by preprocessing.py as well as the .lab-files from Baltimore, cuts into sentences, gets phonemes for these sentences,
+saves labels & cut data
+'''
+import numpy as np
+import pandas as pd
+from g2p_en import G2p
+from os.path import join
+import pickle
+from pathlib import Path
+import re
+
+
+def clean_labels(labels):
+    """
+    in : pandas dataframe of the labels
+    out: 
+    
+    labels - the same dataframe, but the phone labels will have
+        stress markings removed, and all commas will be removed. 
+    all_ph - list of all the phonemes to make the encdoing dict.
+    """
+
+    newlabs= []
+    all_ph = []
+    for p in labels['ph_label']:
+        pp_ = []
+        for pp in p:
+            if not ',' in pp:
+                if pp == ' ':
+                    pp_.append('|')
+                else: 
+                    pp_.append(pp)
+        p = pp_
+        newlabs.append([pp[:2] for pp in p if not p == ','])
+        all_ph.extend([pp[:2] for pp in p if not p == ','])
+    labels['ph_label'] = newlabs
+    return labels, all_ph
+
+#TODO: put data_dir in config
+#data_dir = "/Fridge/users/elena/Sentence_Decoding/data/Metzger2023Sentences/"
+#dates = ["2024_09_05", "2024_09_03", "2024_09_06", "2024_09_10", "2024_09_12", "2024_09_26", "2024_09_27", "2024_10_01", "2024_10_03", "2024_11_05", 
+ #        "2024_11_07",  "2024_11_08", "2024_11_15"] 
+
+all_sentences = []
+all_tmin = []
+all_tmax = []
+all_data = []
+
+
+# for date in dates:
+#     for i in (np.arange(16)+1):
+#        if i < 10:
+#            block = "00" + str(i)
+#        else: 
+#            block = "0" + str(i)
+#        print(block)
+#         preprocessed_file_name = data_dir + "preprocessed/" + date + "_Mimed_Block" + str(i) + ".csv" #_miguel
+#         try:
+#             neural_data = np.array(pd.read_csv(preprocessed_file_name))
+#         except: 
+#             print("Couldn't load:")
+#             print(preprocessed_file_name)
+#             continue
+data_dir = Path("/Fridge/users/elena/Sentence_Decoding/data/HarvardSentences_Overt/")
+for npy_file in sorted(data_dir.rglob("*.npy")):
+        date = npy_file.parents[0].stem[-12::]
+        try:
+            #block = int( re.search(r'Block(\d+)', npy_file.stem).group(1))
+            block = npy_file.stem[-2::]
+            audio_data = np.load(npy_file)
+        except:
+            print("Couldn't load:")
+            print(npy_file.stem)
+            continue
+        
+        all_data.append(audio_data)
+        label_file_name = str(npy_file).replace(".npy", "_trials.lab")
+        label_df = pd.read_csv(label_file_name, sep="\t", header=None)
+        all_tmin.append(np.array(label_df[0]))
+        all_tmax.append(np.array(label_df[1]))
+        all_sentences.append(list(label_df[2]))
+        print(date)
+        print(len(list(label_df[2])))
+
+sentences = np.concatenate(all_sentences)
+#get phoneme labels
+g2p = G2p()
+ph_labels = []
+for sentence in sentences:
+    out = g2p(sentence)
+    ph_labels.append(out)
+#get sentence lengths
+lengths = np.concatenate(all_tmax) - np.concatenate(all_tmin) # +1
+#make label-dataframe
+d= {'ph_label': ph_labels, 'txt_label': sentences, 'length': lengths}
+labels = pd.DataFrame(data=d)
+
+#extract correct neural data
+max_len = round(np.max(lengths)*33.33) #+1) #sampling rate is 33.33 Hz -> max_len in samples
+speech_sensitive = False
+if speech_sensitive:
+    X = np.zeros((len(sentences), max_len,68*2))
+else:
+    X = np.zeros((len(sentences), max_len, 128*2))
+
+j = 0
+for (i,neural_data) in enumerate(all_data):
+    tmins = all_tmin[i]
+    for tmin in tmins:
+        X[j] = neural_data[round(tmin*33.33):round(tmin*33.33)+max_len,:] #(tmin-0.5)
+        j += 1
+#save this data
+print(X.shape)
+save_file_name = str(data_dir) + "/all_prepared_data_audio.csv" #_small _long _miguel
+np.savetxt(save_file_name, X.reshape(X.shape[0],X.shape[1]*X.shape[2]), delimiter=",",comments='') 
+
+#preprocess phoneme data
+all_labs = set(labels['txt_label'].values)
+
+all_words = []
+for a in all_labs:
+    all_words.extend(a.split(' '))
+print('vocab size', len(set(all_words)), 'words')
+
+assert len(X) == len(labels)
+labels, all_ph = clean_labels(labels)
+phone_enc  = {v:k for k,v in enumerate(sorted([a for a in list(set(all_ph)) if not a == '|']))}
+# Here we're building a lexicon. Basically we just want to say how each word is pronounced
+lex = {}
+for k,v in zip(labels['txt_label'], labels['ph_label']):
+    if not '|' in v:
+        lex[k] = ' '.join(v) + ' |'
+    else: 
+        v  = '_'.join(v)
+        v = v.split('|')
+        for kk, vv in zip(k.split(' '), v):
+            vv = vv.replace('_', ' ').strip() + ' |'
+            if not kk == '':
+                lex[kk] = vv
+strings = []
+for k, v in lex.items():
+    string = k + ' ' + v
+    strings.append(string)
+
+strings =  [s for s in strings if len(s) > 3]
+f = open(join(data_dir, "for_ctc/lexicon_phrases.txt"), "w") #_small
+f.writelines([s+ '\n' for s in strings])
+f.close()
+
+print('example lexicon items')
+for s in strings[:5]:
+    print(s)
+print('vocabulary size:', len(strings))
+
+tokens = ['-', '|'] + list(phone_enc.keys())
+with open(join(data_dir, 'for_ctc/tokens_phrases.txt'), 'w') as f: #_small
+    f.writelines([t + '\n' for t in tokens])
+#save labels
+save_file_name = str(data_dir) + "/all_prepared_labels.csv" #_small  _miguel
+labels.to_csv(save_file_name)
+#save tokens
+with open(join(data_dir, "for_ctc/tokens.pkl"), "wb") as file:
+    pickle.dump(tokens,file)
+
+
+

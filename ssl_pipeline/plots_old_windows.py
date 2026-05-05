@@ -293,7 +293,7 @@ def plot_code_presence(block):
                     label="start" if i == 0 else None)
 
     plt.xlabel("Time (s)")
-    plt.ylabel("Presence (0/1)")
+    plt.ylabel("Presence")
     plt.title(f"{block['block_id']} - Baseline code presence")
     plt.legend()
     plt.show()

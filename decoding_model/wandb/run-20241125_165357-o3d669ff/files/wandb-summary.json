@@ -1,0 +1,1 @@
+{"patience_ctr":10,"wer":1,"num_samples":128,"_runtime":85.033499616,"_wandb":{"runtime":85},"tr_loss":0.049081411212682724,"cer":1,"_step":13,"te_loss":0.4537564814090729,"_timestamp":1.7325501220635824e+09,"per":1,"n_targ":41,"best_wer":1,"in_channels":64}

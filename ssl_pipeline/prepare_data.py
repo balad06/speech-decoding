@@ -21,15 +21,30 @@ def load_encoder(input_dim, device="cuda"):
     model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
     model.eval()
     return model
+def create_windows(data, window_size):
+    starts = np.arange(0, len(data) - window_size + 1, window_size)
+    windows = np.stack([data[s:s + window_size] for s in starts], axis=0)
+    return windows
+def encode_sentence(segment, encoder, window_size, device):
+    windows = create_windows(segment, window_size)  # non-overlapping
 
-def encode_sentence(segment, encoder, device):
-    X = torch.tensor(segment, dtype=torch.float32, device=device).unsqueeze(0)
-    # (1, T, C)
+    X = torch.tensor(windows, dtype=torch.float32, device=device)
 
     with torch.no_grad():
-        z = encoder.forward_sequence(X)  # (1, T, hidden)
+        h = encoder.forward_sequence(X)   # (num_windows, T_window, hidden_dim)
 
-    return z.squeeze(0).cpu().numpy() 
+    # flatten time across windows → full sequence
+    h = h.reshape(-1, h.shape[-1])  # (num_windows * T_window, hidden_dim)
+
+    return h.cpu().numpy()
+# def encode_sentence(segment, encoder, device):
+#     X = torch.tensor(segment, dtype=torch.float32, device=device).unsqueeze(0)
+#     # (1, T, C)
+
+#     with torch.no_grad():
+#         z = encoder.forward_sequence(X)  # (1, T, hidden)
+
+#     return z.squeeze(0).cpu().numpy() 
 
 
 def clean_labels(labels):
@@ -146,6 +161,7 @@ for (i,neural_data) in enumerate(all_data):
         latents = encode_sentence(
         segment,
         encoder,
+        int(2*fs),
         device=DEVICE
     )
 

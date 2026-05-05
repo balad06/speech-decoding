@@ -298,6 +298,8 @@ def embed_blocks(model, blocks, device="cuda"):
             print(X.shape)
             Z = model(X).cpu().numpy()
             print(Z.shape)
+            z_f=model.forward_sequence(X)
+            print(z_f.shape)
             b["latents"] = Z
     return blocks
 def add_vq_codes(model, vq, blocks, device="cuda"):
@@ -369,8 +371,8 @@ if __name__ == "__main__":
     save_dir.mkdir(exist_ok=True)
 
     # Save encoder and VQ state_dicts (recommended: smaller, portable)
-    torch.save(encoder.state_dict(), save_dir / "encoder.pth")
-    torch.save(vq.state_dict(), save_dir / "vq.pth")
+    # torch.save(encoder.state_dict(), save_dir / "encoder.pth")
+    # torch.save(vq.state_dict(), save_dir / "vq.pth")
 
     # # Optionally save PCA too
     # with open(save_dir / "pca.pkl", "wb") as f:

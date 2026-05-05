@@ -94,9 +94,10 @@ def add_latents_and_codes(encoder, vq, blocks, chunk_len_sec=None):
     with torch.no_grad():
         for b in blocks:
             X = torch.tensor(b["data"], dtype=torch.float32, device=DEVICE).unsqueeze(0)  # (1, T, C)
-
+            print(X.shape)
             if chunk_len_sec is None:
                 z = encoder.forward_sequence(X)   # (1, T, 64)
+                print(z.shape)
                 z = z.squeeze(0)                          # (T, 64)
             else:
                 chunk_len = int(chunk_len_sec * FS)
@@ -276,7 +277,7 @@ def plot_code_presence(block):
                     label="speech" if i == 0 else None)
 
     plt.xlabel("Time (s)")
-    plt.ylabel("Presence (0/1)")
+    plt.ylabel("Presence")
     plt.title(f"{block['block_id']} - Target code presence over time")
     plt.legend()
     plt.tight_layout()

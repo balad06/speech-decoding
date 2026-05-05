@@ -1,0 +1,26 @@
+{
+	"folders": [
+		{
+			"path": ".."
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/TransferLearning/data"
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/Sentence_Decoding/results"
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/TransferLearning/models"
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/Sentence_Decoding/data/Metzger2023Sentences"
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/Sentence_Decoding"
+		},
+		{
+			"path": "../../../../../Fridge/users/elena/TransferLearning"
+		}
+	],
+	"settings": {}
+}

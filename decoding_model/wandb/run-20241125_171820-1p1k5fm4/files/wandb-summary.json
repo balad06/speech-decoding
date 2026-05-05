@@ -1,0 +1,1 @@
+{"per":1,"best_wer":1,"_runtime":1492.181950692,"num_samples":128,"n_targ":41,"cer":1,"in_channels":256,"_timestamp":1.7325529926675181e+09,"wer":1,"patience_ctr":10,"_step":13,"te_loss":0.4526371359825134,"_wandb":{"runtime":1492},"tr_loss":0.048618610948324203}
