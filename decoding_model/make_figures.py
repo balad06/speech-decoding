@@ -3,7 +3,7 @@ import numpy as np
 import torch
 import matplotlib.pyplot as plt
 
-log_file = "/Fridge/users/bala/sentence_decoding/results/training_log_test.csv"
+log_file = "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/training_test_log.csv"
 
 data = pd.read_csv(log_file)
 training_loss = np.array(data["tr_loss"])
@@ -30,7 +30,7 @@ plt.ylabel('Error Rate', fontsize=12)
 
 plt.grid(True, linestyle='--', alpha=0.6)
 plt.legend(fontsize=12)
-# plt.savefig("/Fridge/users/bala/sentence_decoding/results/results.png")
+plt.savefig("/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/results_errors_new_noise.png")
 plt.show()
 
 
@@ -63,6 +63,6 @@ axes[1].legend(fontsize=12)
 
 # Adjust layout for better spacing
 plt.tight_layout()
-plt.show()
+# plt.show()
 # save the plot
-# plt.savefig("/Fridge/users/bala/sentence_decoding/results/results_over.png")
+plt.savefig("/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/results_new_noise.png")

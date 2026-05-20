@@ -50,11 +50,13 @@ if speech_sensitive:
 else:
     X = X.reshape((X.shape[0], -1, 64)) #could only store in 2D, re-shape to 3D here
 
+X=normalize(X)
+X += 0.02 * np.random.randn(*X.shape)
 #normalize
-norm_strat = "typical"
-if norm_strat == 'typical':
-    X[:, :, :X.shape[-1]//2] = normalize(X[:, :, :X.shape[-1]//2])
-    X[:, :, X.shape[-1]//2:] = normalize(X[:, :, X.shape[-1]//2:])
+# norm_strat = "typical"
+# if norm_strat == 'typical':
+    # X[:, :, :X.shape[-1]//2] = normalize(X[:, :, :X.shape[-1]//2])
+    # X[:, :, X.shape[-1]//2:] = normalize(X[:, :, X.shape[-1]//2:])
 #Load sentences/labels
 labels = pd.read_csv(os.path.join(data_dir, 'preprocessed/all_prepared_labels.csv')) 
 # load tokens
@@ -277,6 +279,8 @@ if weight_decay is None:
 else: 
     optimizer = torch.optim.AdamW(model.parameters(), lr = 1e-3,  weight_decay=weight_decay) #TODO: config args['lr'] 1e-3
 
+ #TODO: config args['lr'] 1e-3
+
 
 # Optionally load a pre-trained model here.
 load_model = False
@@ -284,7 +288,7 @@ if load_model:
 
     #don't load weights from first layer -> TODO: remove again?
     #checkpoint = torch.load("/Fridge/users/elena/Sentence_Decoding/results/T15/trained_model.pth", weights_only = True, map_location="cpu")
-    model.load_state_dict(torch.load("/Fridge/users/elena/Sentence_Decoding/results/trained_model.pth", weights_only = True))
+    model.load_state_dict(torch.load("/Fridge/users/elena/Sentence_Decoding/results_new_params/trained_model.pth", weights_only = True))
     #filtered_checkpoint = {k: v for k, v in checkpoint.items() if "preprocessing_conv" not in k}
     #model.load_state_dict(filtered_checkpoint, strict = False)
     model = model.to(device)
@@ -320,7 +324,7 @@ model = model.to(device)
 
 #set up logging file
 # Path to the file where stats will be logged
-log_file = "/Fridge/users/bala/sentence_decoding/results/training_log_test.csv"
+log_file = "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/training_test_log.csv"
 
 # Initialize the log file if it doesn't exist
 if not os.path.exists(log_file):
@@ -344,4 +348,4 @@ model =train_loop(model, train_loader,
 # Currently we only use one fold for model dev. 
 
 #from train.eval_script import test_ensemble
-torch.save(model.state_dict(), "/Fridge/users/bala/sentence_decoding/results/trained_model.pth")
+torch.save(model.state_dict(), "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/trained_model.pth")

@@ -9,6 +9,7 @@ __pycache__/
 
 # Distribution / packaging
 models/
+models_old/
 .Python
 build/
 develop-eggs/

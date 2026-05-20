@@ -8,6 +8,7 @@ from torch.utils.data import Dataset, DataLoader
 from sklearn.decomposition import PCA
 import matplotlib.pyplot as plt
 import pickle
+import re
 
 
 # -----------------------------
@@ -48,7 +49,7 @@ def contrastive_loss(z1, z2, temperature=0.1):
     return F.cross_entropy(sim, labels)
 
 
-def augment(x, noise_std=0.01, drop_prob=0.10):
+def augment(x, noise_std=0.01, drop_prob=0.05):
     x = x + noise_std * torch.randn_like(x)
     mask = (torch.rand_like(x) > drop_prob).float()
     return x * mask
@@ -98,7 +99,14 @@ class VectorQuantizer(nn.Module):
         self.beta = beta
 
     def forward(self, z):
-        # normalize for stability
+        original_shape = z.shape
+
+        # flatten if sequence input
+        if z.dim() == 3:
+            B, T, D = z.shape
+            z = z.reshape(B * T, D)
+
+        # normalize
         z = F.normalize(z, dim=1)
         embed = F.normalize(self.embedding, dim=1)
 
@@ -110,10 +118,15 @@ class VectorQuantizer(nn.Module):
         )
 
         indices = torch.argmin(dist, dim=1)
+
         z_q = embed[indices]
 
-        # commitment loss
         loss = self.beta * F.mse_loss(z.detach(), z_q)
+
+        # restore shape
+        if len(original_shape) == 3:
+            z_q = z_q.reshape(B, T, D)
+            indices = indices.reshape(B, T)
 
         return z_q, indices, loss
 
@@ -162,6 +175,72 @@ class WindowDataset(Dataset):
 # -----------------------------
 # Data loading
 # -----------------------------
+def parse_paths_mimed(base_dir):
+    preproc_dir = base_dir / "preprocessed"
+    csvs = sorted(preproc_dir.rglob("*.csv"))
+
+    out = []
+
+    for csv_file in csvs:
+
+        try:
+            date = csv_file.stem[0:10]
+
+            block = int(
+                re.search(r'Block(\d+)', csv_file.stem).group(1)
+            )
+
+            if block < 10:
+                block_str = "00" + str(block)
+            else:
+                block_str = "0" + str(block)
+
+            lab_file = (
+                base_dir
+                / date
+                / f"Metzger2023Sentences_Mimed_Block{block_str}.lab"
+            )
+
+            if lab_file.exists():
+                out.append(
+                    (
+                        csv_file,
+                        lab_file,
+                        f"{date}_Block{block_str}"
+                    )
+                )
+            else:
+                print(f"Missing label file: {lab_file}")
+
+        except Exception as e:
+            print(f"Failed parsing {csv_file}")
+            print(e)
+
+    return out
+def load_blocks_mimed(base_dir, fs, window_size, stride):
+    blocks = []
+
+    for csv_path, lab_file, block_id in parse_paths_mimed(base_dir):
+        print(f"Loading {csv_path.name}")
+        data = np.loadtxt(csv_path, delimiter=",")
+        labels = read_lab_file(lab_file)
+
+        X_block, starts = create_windows(data, window_size, stride)
+        print(X_block.shape)
+        # window center times in seconds, within block
+        centers = (starts + window_size / 2) / fs
+        
+        block = {
+            "block_id": block_id,
+            "data": data,
+            "labels": labels,
+            "windows": X_block,
+            "window_starts": starts,
+            "window_centers_sec": centers,
+        }
+        blocks.append(block)
+
+    return blocks
 def load_blocks(base_dir, fs, window_size, stride):
     blocks = []
 
@@ -241,10 +320,10 @@ def train_encoder(
             # =====================
             # SimCLR (MAIN OBJECTIVE)
             # =====================
-            z1 = model(x1)
-            z2 = model(x2)
+            z1 = model.forward_sequence(x1)
+            z2 = model.forward_sequence(x2)
 
-            cl_loss = contrastive_loss(z1, z2)
+            cl_loss = sequence_contrastive_loss(z1, z2,max_positions=16)
 
             # =====================
             # VQ (AUXILIARY)
@@ -342,24 +421,39 @@ if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     data = Path("/Fridge/users/bala/sentence_decoding/data/HarvardSentences_Overt/")
-    # mimed_root = Path("/Fridge/users/bala/sentence_decoding/data/HarvardSentences_Mimed/")  
+    mimed_data = Path("/Fridge/users/bala/sentence_decoding/data/Metzger2023Sentences/")  
 
     fs = 33.33
     window_sec = 2        
     stride_sec = 0.5        
-    window_size = int(window_sec * fs)
-    stride = int(stride_sec * fs)
+    window_size = round(window_sec * fs)
+    stride = round(stride_sec * fs)
 
     print(f"window_size={window_size}, stride={stride}, fs={fs:.3f}")
 
     # ----- Load blocks
     overt_blocks = load_blocks(data, fs, window_size, stride)
-    # mimed_blocks = load_blocks(mimed_root, fs, window_size, stride)
+    mimed_blocks = load_blocks_mimed(mimed_data, fs, window_size, stride)
     X_overt, overt_groups = concatenate_windows(overt_blocks)
-    print("Overt windows:", X_overt.shape)
+    X_mimed, mimed_groups = concatenate_windows(mimed_blocks)
+    n_mimed = int(0.2 * len(X_overt))
 
+    idx = np.random.choice(
+        len(X_mimed),
+        n_mimed,
+        replace=False
+    )
+
+    X_mimed_subset = X_mimed[idx]
+    print("Overt windows:", X_overt.shape)
+    X_ssl = np.concatenate(
+    [X_overt, X_mimed_subset],
+    axis=0
+)
+
+    print("SSL training windows:", X_ssl.shape)
     encoder, vq = train_encoder(
-    X_overt,
+    X_ssl,
     input_dim=X_overt.shape[2],
     latent_dim=64,
     hidden_dim=128,
@@ -367,12 +461,14 @@ if __name__ == "__main__":
     epochs=50,
     lr=1e-3,
     device=device    )
+    SRC_DIR = Path(__file__).resolve().parent
+    MODEL_PATH = SRC_DIR.parent / "models"
     save_dir = Path("models")  # or your preferred directory
     save_dir.mkdir(exist_ok=True)
 
     # Save encoder and VQ state_dicts (recommended: smaller, portable)
-    # torch.save(encoder.state_dict(), save_dir / "encoder.pth")
-    # torch.save(vq.state_dict(), save_dir / "vq.pth")
+    torch.save(encoder.state_dict(), save_dir / "encoder.pth")
+    torch.save(vq.state_dict(), save_dir / "vq.pth")
 
     # # Optionally save PCA too
     # with open(save_dir / "pca.pkl", "wb") as f:
@@ -383,8 +479,8 @@ if __name__ == "__main__":
         pickle.dump(overt_blocks, f)
 
     print("Models saved!")
-    overt_blocks = embed_blocks(encoder, overt_blocks, device=device)
-    overt_blocks=add_vq_codes(encoder,vq,overt_blocks,device =device)
+    # overt_blocks = embed_blocks(encoder, overt_blocks, device=device)
+    # overt_blocks=add_vq_codes(encoder,vq,overt_blocks,device =device)
 
   
 

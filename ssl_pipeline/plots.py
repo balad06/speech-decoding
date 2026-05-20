@@ -87,36 +87,101 @@ def load_models(input_dim, model_path, vq_path):
 # -----------------------------
 # BLOCK EMBEDDING
 # -----------------------------
-def add_latents_and_codes(encoder, vq, blocks, chunk_len_sec=None):
+def create_windows(data, window_size, stride):
+    starts = np.arange(0, len(data) - window_size + 1, stride)
+
+    windows = np.stack([
+        data[s:s + window_size]
+        for s in starts
+    ], axis=0)
+
+    return windows, starts
+
+
+def add_latents_and_codes(
+    encoder,
+    vq,
+    blocks,
+    window_sec=2.0,
+    stride_sec=0.5
+):
     encoder.eval()
     vq.eval()
 
+    window_size = int(window_sec * FS)
+    stride = int(stride_sec * FS)
+
     with torch.no_grad():
+
         for b in blocks:
-            X = torch.tensor(b["data"], dtype=torch.float32, device=DEVICE).unsqueeze(0)  # (1, T, C)
-            print(X.shape)
-            if chunk_len_sec is None:
-                z = encoder.forward_sequence(X)   # (1, T, 64)
-                print(z.shape)
-                z = z.squeeze(0)                          # (T, 64)
-            else:
-                chunk_len = int(chunk_len_sec * FS)
-                z_parts = []
-                for start in range(0, X.shape[1], chunk_len):
-                    x_chunk = X[:, start:start + chunk_len, :]
-                    z_chunk = encoder.forward_sequence(x_chunk).squeeze(0)
-                    z_parts.append(z_chunk)
-                z = torch.cat(z_parts, dim=0)
 
-            _, indices, _ = vq(z)
+            data = b["data"]
 
-            b["latents"] = z.cpu().numpy()               # (T, 64)
-            b["vq_codes"] = indices.cpu().numpy()            # (T,)
-            print(f"{b['block_id']}: latents={b['latents'].shape}, unique_codes={len(np.unique(b['vq_codes']))}")
+            windows, starts = create_windows(
+                data,
+                window_size,
+                stride
+            )
+
+            X = torch.tensor(
+                windows,
+                dtype=torch.float32,
+                device=DEVICE
+            )
+
+            # (N, T, 64)
+            z = encoder.forward_sequence(X)
+
+            N, T, D = z.shape
+
+            z = z.cpu().numpy()
+
+            # ---------------------------------
+            # reconstruct continuous timeline
+            # ---------------------------------
+
+            total_len = len(data)
+
+            latent_sum = np.zeros((total_len, D))
+            latent_count = np.zeros((total_len, 1))
+
+            code_sum = np.zeros((total_len,))
+            code_count = np.zeros((total_len,))
+
+            for i, start in enumerate(starts):
+
+                end = start + T
+
+                latent_sum[start:end] += z[i]
+                latent_count[start:end] += 1
+
+                z_chunk = torch.tensor(
+                    z[i],
+                    dtype=torch.float32,
+                    device=DEVICE
+                )
+
+                _, indices, _ = vq(z_chunk)
+
+                code_sum[start:end] += indices.cpu().numpy()
+                code_count[start:end] += 1
+
+            latents = latent_sum / np.maximum(latent_count, 1)
+
+            codes = np.round(
+                code_sum / np.maximum(code_count, 1)
+            ).astype(int)
+
+            b["latents"] = latents
+            b["vq_codes"] = codes
+
+            print(
+                f"{b['block_id']} | "
+                f"latents={latents.shape} | "
+                f"unique_codes={len(np.unique(codes))}"
+            )
 
     return blocks
-
-
 # -----------------------------
 # REGION LOGIC
 # -----------------------------
@@ -312,7 +377,7 @@ if __name__ == "__main__":
     VQ_PATH = SRC_DIR.parent / "models" / "vq.pth"
 
     encoder, vq = load_models(input_dim, MODEL_PATH, VQ_PATH)
-    blocks = add_latents_and_codes(encoder, vq, blocks, chunk_len_sec=None)
+    blocks = add_latents_and_codes(encoder, vq, blocks)
 
     b = blocks[3]
 

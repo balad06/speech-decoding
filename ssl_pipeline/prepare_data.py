@@ -161,7 +161,7 @@ for (i,neural_data) in enumerate(all_data):
         latents = encode_sentence(
         segment,
         encoder,
-        int(2*fs),
+        round(2*fs),
         device=DEVICE
     )
 
