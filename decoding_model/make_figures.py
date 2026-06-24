@@ -3,9 +3,9 @@ import numpy as np
 import torch
 import matplotlib.pyplot as plt
 
-log_file = "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/training_test_log.csv"
+log_file = "/Fridge/users/bala/sentence_decoding/results_keywords/train_test_log.csv"
 
-data = pd.read_csv(log_file)
+data = pd.read_csv(log_file,delimiter='\t')
 training_loss = np.array(data["tr_loss"])
 test_loss = np.array(data["te_loss"]) #data['te_loss'].apply(lambda x: float(eval("torch." + x).item())).to_numpy() #convert from string-representation of tensor to numpy
 wer = np.array(data['wer'])
@@ -30,7 +30,7 @@ plt.ylabel('Error Rate', fontsize=12)
 
 plt.grid(True, linestyle='--', alpha=0.6)
 plt.legend(fontsize=12)
-plt.savefig("/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/results_errors_new_noise.png")
+plt.savefig("/Fridge/users/bala/sentence_decoding/results_keywords/results_errors.png")
 plt.show()
 
 
@@ -63,6 +63,6 @@ axes[1].legend(fontsize=12)
 
 # Adjust layout for better spacing
 plt.tight_layout()
-# plt.show()
+plt.show()
 # save the plot
-plt.savefig("/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/results_new_noise.png")
+plt.savefig("/Fridge/users/bala/sentence_decoding/results_keywords/results.png")

@@ -21,20 +21,57 @@ def load_encoder(input_dim, device="cuda"):
     model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
     model.eval()
     return model
-def create_windows(data, window_size):
-    starts = np.arange(0, len(data) - window_size + 1, window_size)
-    windows = np.stack([data[s:s + window_size] for s in starts], axis=0)
-    return windows
-def encode_sentence(segment, encoder, window_size, device):
-    windows = create_windows(segment, window_size)  # non-overlapping
+# def create_windows(data, window_size):
+#     starts = np.arange(0, len(data) - window_size + 1, window_size)
+#     windows = np.stack([data[s:s + window_size] for s in starts], axis=0)
+#     return windows
+def create_windows(data, window_size, stride):
+    starts = np.arange(
+        0,
+        len(data) - window_size + 1,
+        stride
+    )
 
-    X = torch.tensor(windows, dtype=torch.float32, device=device)
+    windows = np.stack(
+        [data[s:s + window_size] for s in starts],
+        axis=0
+    )
+
+    return windows
+# def encode_sentence(segment, encoder, window_size, device):
+#     windows = create_windows(segment, window_size)  # non-overlapping
+
+#     X = torch.tensor(windows, dtype=torch.float32, device=device)
+
+#     with torch.no_grad():
+#         c = encoder.forward_sequence(X)
+
+#     h = c.reshape(-1, c.shape[-1])
+
+#     return h.cpu().numpy()
+def encode_sentence(
+    segment,
+    encoder,
+    window_size,
+    stride,
+    device
+):
+    windows = create_windows(
+        segment,
+        window_size,
+        stride
+    )
+
+    X = torch.tensor(
+        windows,
+        dtype=torch.float32,
+        device=device
+    )
 
     with torch.no_grad():
-        h = encoder.forward_sequence(X)   # (num_windows, T_window, hidden_dim)
+        c = encoder.forward_sequence(X)
 
-    # flatten time across windows → full sequence
-    h = h.reshape(-1, h.shape[-1])  # (num_windows * T_window, hidden_dim)
+    h = c.reshape(-1, c.shape[-1])
 
     return h.cpu().numpy()
 # def encode_sentence(segment, encoder, device):
@@ -150,6 +187,10 @@ fs = 33.33
     # X = np.zeros((len(sentences), max_len, 128*2))
 
 j = 0
+fs = 33.33
+
+window_size = round(2 * fs)   # 67 samples
+stride = round(1 * fs)  
 encoder=load_encoder(256)
 for (i,neural_data) in enumerate(all_data):
     tmins = all_tmin[i]
@@ -159,11 +200,12 @@ for (i,neural_data) in enumerate(all_data):
 ]
 
         latents = encode_sentence(
-        segment,
-        encoder,
-        round(2*fs),
-        device=DEVICE
-    )
+    segment,
+    encoder,
+    window_size,
+    stride,
+    device=DEVICE
+)
 
         all_latents.append(latents)
         lengths.append(len(latents))

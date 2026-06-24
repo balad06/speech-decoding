@@ -165,6 +165,7 @@ def train_loop(model, train_loader, test_loader, optimizer, device,
     """
     
     best_wer = np.inf
+    best_per = np.inf
     best_model = None
     patience_ctr = 0
     

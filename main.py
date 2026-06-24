@@ -20,6 +20,9 @@ from decoding_model.train.sim_early_stop import test_ensemble_wpm
 import decoding_model.wandb
 import argparse
 import csv
+import matplotlib.pyplot as plt
+
+from ssl_pipeline.ssl_pipeline import Encoder,VectorQuantizer,WindowDataset,sequence_contrastive_loss
 
 def normalize(x, axis=-1, order=2):
     """Normalizes a Numpy array.
@@ -324,7 +327,7 @@ model = model.to(device)
 
 #set up logging file
 # Path to the file where stats will be logged
-log_file = "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/training_test_log.csv"
+log_file = "/Fridge/users/bala/sentence_decoding/results_overlapping/training_test_log.csv"
 
 # Initialize the log file if it doesn't exist
 if not os.path.exists(log_file):
@@ -348,4 +351,4 @@ model =train_loop(model, train_loader,
 # Currently we only use one fold for model dev. 
 
 #from train.eval_script import test_ensemble
-torch.save(model.state_dict(), "/Fridge/users/bala/sentence_decoding/results_original_decoder_w_mimed/trained_model.pth")
+torch.save(model.state_dict(), "/Fridge/users/bala/sentence_decoding/results_overlapping/trained_model.pth")

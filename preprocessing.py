@@ -350,7 +350,7 @@ def plot_signals(
 if __name__ == '__main__':
     #TODO: put data_dir in config
     DEBUG=True
-    data_dir = Path("/Fridge/users/bala/sentence_decoding/data/HarvardSentences_Overt/")
+    data_dir = Path("/Fridge/users/bala/sentence_decoding/data/Keywords_overt")
     #dates = ["2024_09_05", "2024_09_03", "2024_09_06", "2024_09_10", "2024_09_12", "2024_09_26", "2024_09_27", "2024_10_01", "2024_10_03"] 
 
     print(data_dir)
@@ -363,22 +363,25 @@ if __name__ == '__main__':
             continue
 
         # only do pre-processing if file not there already
-        date = mat_file.parent.name
-        print("Stem:", mat_file.stem)
-        # print("Last 3 chars:", mat_file.stem[-3:])
-        block = mat_file.stem.split("_", 1)[1]
+        stem = mat_file.stem
+
+        parts = stem.split("_")
+        block = parts[2]           # R01
+        date = "_".join(parts[3:]) # 2022_09_22
+        print("Date:", date)
+        print("Block:", block)
 
         # block = mat_file.stem[-3:]
         # if (data_dir / "preprocessed" / f"{date}_{block}.csv").is_file():
             # continue
         print(mat_file)
         # Preprocess data
-        lab_file = mat_file.with_name(f"{mat_file.stem}_trials.lab")
+        # lab_file = mat_file.with_name(f"{mat_file.stem}_trials.lab")
         # mat_file.with_suffix(".lab")
         loaded_data = loadmat(mat_file.as_posix(), simplify_cells=True)
 
         signal = loaded_data['signal']
-        labels = pd.read_csv(lab_file.as_posix(), sep='\t', names=["start", "stop", "sentence"])
+        # labels = pd.read_csv(lab_file.as_posix(), sep='\t', names=["start", "stop", "sentence"])
 
         # calculate signal out of gains & offsets
         parms = loaded_data["parameters"]
@@ -489,8 +492,8 @@ if __name__ == '__main__':
         output_path = data_dir / "preprocessed" / f"{date}_{block}.csv"
         output_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # np.savetxt(output_path, preprocessed_data, delimiter=",", comments="")
+        np.savetxt(output_path, preprocessed_data, delimiter=",", comments="")
 
         print("Preprocessed data shape:", preprocessed_data.shape)
-        if DEBUG==True:
-            break
+        # if DEBUG==True:
+            # break

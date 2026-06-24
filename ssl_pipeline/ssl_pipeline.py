@@ -32,6 +32,51 @@ def sequence_contrastive_loss(s1, s2, temperature=0.1, max_positions=None):
     s2 = s2.reshape(B * T, D)
 
     return contrastive_loss(s1, s2, temperature=temperature)
+# def predictive_loss( z,
+#     c,
+#     prediction_heads,
+#     k_max=3,
+#     temperature=0.1):
+#     """
+#     c: context vectors (B,T,D)
+#     z: latent vectors  (B,T,D)
+
+#     predict z[t+k] from c[t]
+#     """
+#     total_loss = 0
+
+#     B, T, D = z.shape
+
+#     z = F.normalize(z, dim=-1)
+
+#     for k in range(1, k_max + 1):
+
+#         if T <= k:
+#             continue
+
+#         pred = prediction_heads[k-1](c[:, :-k])
+
+#         pred = F.normalize(pred, dim=-1)
+
+#         target = z[:, k:]
+
+#         pred = pred.reshape(-1, D)
+#         target = target.reshape(-1, D)
+
+#         logits = pred @ target.T / temperature
+
+#         labels = torch.arange(
+#             pred.shape[0],
+#             device=pred.device
+#         )
+
+#         total_loss += F.cross_entropy(
+#             logits,
+#             labels
+#         )
+
+#     return total_loss / k_max
+
 def contrastive_loss(z1, z2, temperature=0.1):
     batch_size = z1.size(0)
     z1 = F.normalize(z1, dim=1)
@@ -159,7 +204,7 @@ class Encoder(nn.Module):
         z = self.seq_fc(h)               # (B,T,latent)
         return z
 
-
+#SIMCLR
 class WindowDataset(Dataset):
     def __init__(self, X):
         self.X = torch.tensor(X, dtype=torch.float32)
@@ -170,8 +215,16 @@ class WindowDataset(Dataset):
     def __getitem__(self, idx):
         x = self.X[idx]
         return x, augment(x), augment(x)
+#Predictive coding
+# class WindowDataset(Dataset):
+#     def __init__(self, X):
+#         self.X = torch.tensor(X, dtype=torch.float32)
 
+#     def __len__(self):
+#         return len(self.X)
 
+#     def __getitem__(self, idx):
+#         return self.X[idx]
 # -----------------------------
 # Data loading
 # -----------------------------
@@ -265,8 +318,95 @@ def load_blocks(base_dir, fs, window_size, stride):
         blocks.append(block)
 
     return blocks
+def load_blocks_keywords(base_dir, fs, window_size, stride):
+    blocks = []
+
+    for csv_file in sorted(base_dir.rglob("*.csv")):
+
+        print(f"Loading {csv_file.name}")
+
+        data = np.loadtxt(csv_file, delimiter=",")
 
 
+
+        X_block, starts = create_windows(
+            data,
+            window_size,
+            stride
+        )
+
+        centers = (starts + window_size / 2) / fs
+
+        block = {
+            "data": data,
+            "windows": X_block,
+            "window_starts": starts,
+            "window_centers_sec": centers,
+        }
+
+        blocks.append(block)
+
+    return blocks
+# def load_blocks(base_dir, fs, window_size, stride):
+#     blocks = []
+
+#     # ----------------------------
+#     # First pass: find max sentence length
+#     # ----------------------------
+#     max_sentence_sec = 0.0
+
+#     for csv_path, lab_file, block_id in parse_paths(base_dir):
+#         labels = read_lab_file(lab_file)
+
+#         lengths = labels["stop"] - labels["start"]
+#         max_sentence_sec = max(max_sentence_sec, lengths.max())
+
+#     max_len = round(max_sentence_sec * fs)
+
+#     # print(f"Using sentence length = {max_len} samples")
+
+#     # ----------------------------
+#     # Second pass: extract sentences
+#     # ----------------------------
+#     for csv_path, lab_file, block_id in parse_paths(base_dir):
+
+#         print(f"Loading {csv_path.name}")
+
+#         data = np.loadtxt(csv_path, delimiter=",")
+#         labels = read_lab_file(lab_file)
+
+#         sentence_segments = []
+#         sentence_starts = []
+
+#         for row in labels.itertuples(index=False):
+
+#             start_idx = round(row.start * fs)
+#             stop_idx = start_idx + max_len
+
+#             # keep inside recording bounds
+#             if stop_idx > len(data):
+#                 continue
+
+#             segment = data[start_idx:stop_idx]
+
+#             sentence_segments.append(segment)
+#             sentence_starts.append(start_idx)
+
+#         X_block = np.stack(sentence_segments)
+
+#         block = {
+#             "block_id": block_id,
+#             "data": data,
+#             "labels": labels,
+#             "windows": X_block,
+#             "window_starts": np.array(sentence_starts),
+#         }
+
+#         print(X_block.shape)
+
+#         blocks.append(block)
+
+#     return blocks
 def concatenate_windows(blocks):
     X = np.concatenate([b["windows"] for b in blocks], axis=0)
     groups = []
@@ -312,22 +452,46 @@ def train_encoder(
         cl_losses = []
         vq_losses = []
         code_usage = []
+        # for x in dl:
 
+        #     x = x.to(device)
+
+        #     z, c = model.forward_sequence(x)
+
+        #     ssl_loss = predictive_loss(
+        #     z,
+        #     c,
+        #     model.prediction_heads,
+        #     k_max=3
+        #     )
+
+        #     z_q, indices, vq_loss = vq(z)
+
+        #     loss = ssl_loss + 0.05 * vq_loss
         for _, x1, x2 in dl:
             x1 = x1.to(device)
             x2 = x2.to(device)
 
             # =====================
-            # SimCLR (MAIN OBJECTIVE)
+            # SimCLR (OBJECTIVE)
             # =====================
+            # z1, c2 = model.forward_sequence(x1)
+            # z2, c2 = model.forward_sequence(x2)
+
+            # loss_z = sequence_contrastive_loss(z1, z2)
+            # loss_c = sequence_contrastive_loss(c1, c2)
+
+        #     # cl_loss = loss_z + loss_c
             z1 = model.forward_sequence(x1)
             z2 = model.forward_sequence(x2)
 
             cl_loss = sequence_contrastive_loss(z1, z2,max_positions=16)
+            # z, c = model.forward_sequence(x1)
 
-            # =====================
-            # VQ (AUXILIARY)
-            # =====================
+        #     ssl_loss = predictive_loss(c, z, k=3)
+        #     # =====================
+        #     # VQ (AUXILIARY)
+        #     # =====================
             z = torch.cat([z1, z2], dim=0)
 
             z_q, indices, vq_loss = vq(z)
@@ -335,7 +499,8 @@ def train_encoder(
             # =====================
             # TOTAL LOSS
             # =====================
-            loss = cl_loss + 0.05 * vq_loss   # small weight!
+            loss = cl_loss 
+            # + 0.05 * vq_loss   # small weight!
 
             optimizer.zero_grad()
             loss.backward()
@@ -397,20 +562,6 @@ def add_vq_codes(model, vq, blocks, device="cuda"):
 
     return blocks
 
-# -----------------------------
-# Event-locked epoching
-# -----------------------------
-
-
-
-
-
-
-
-
-# -----------------------------
-# Plotting
-# -----------------------------
 
 
 
@@ -421,7 +572,7 @@ if __name__ == "__main__":
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     data = Path("/Fridge/users/bala/sentence_decoding/data/HarvardSentences_Overt/")
-    mimed_data = Path("/Fridge/users/bala/sentence_decoding/data/Metzger2023Sentences/")  
+    # keyword_data = Path("/Fridge/users/bala/sentence_decoding/data/Keywords_overt/")  
 
     fs = 33.33
     window_sec = 2        
@@ -433,27 +584,27 @@ if __name__ == "__main__":
 
     # ----- Load blocks
     overt_blocks = load_blocks(data, fs, window_size, stride)
-    mimed_blocks = load_blocks_mimed(mimed_data, fs, window_size, stride)
+    # keyword_blocks = load_blocks_keywords(keyword_data, fs, window_size, stride)
     X_overt, overt_groups = concatenate_windows(overt_blocks)
-    X_mimed, mimed_groups = concatenate_windows(mimed_blocks)
+    # X_keywords, keyword_groups = concatenate_windows(keyword_blocks)
     n_mimed = int(0.2 * len(X_overt))
 
-    idx = np.random.choice(
-        len(X_mimed),
-        n_mimed,
-        replace=False
-    )
+    # idx = np.random.choice(
+    #     len(X_mimed),
+    #     n_mimed,
+    #     replace=False
+    # )
 
-    X_mimed_subset = X_mimed[idx]
+    # X_mimed_subset = X_mimed[idx]
     print("Overt windows:", X_overt.shape)
-    X_ssl = np.concatenate(
-    [X_overt, X_mimed_subset],
-    axis=0
-)
+    # X_ssl = np.concatenate(
+    # X_overt,
+    # axis=0
+# )
 
-    print("SSL training windows:", X_ssl.shape)
+    # print("SSL training windows:", X_ssl.shape)
     encoder, vq = train_encoder(
-    X_ssl,
+    X_overt,
     input_dim=X_overt.shape[2],
     latent_dim=64,
     hidden_dim=128,
@@ -479,10 +630,6 @@ if __name__ == "__main__":
         pickle.dump(overt_blocks, f)
 
     print("Models saved!")
-    # overt_blocks = embed_blocks(encoder, overt_blocks, device=device)
-    # overt_blocks=add_vq_codes(encoder,vq,overt_blocks,device =device)
-
-  
 
 
 
